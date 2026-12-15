@@ -2,74 +2,117 @@
 
 El README principal del repositorio presenta la app. Aquí está lo necesario para trabajar con el código.
 
-## Dos formas de usarla
+## Dos versiones
 
-| | Web (`index.html`) | Escritorio (Tauri) |
+| | Nativa (`nativo/`) | Web (`index.html`) |
 |---|---|---|
-| Cómo se abre | Doble clic en `index.html` (Chrome o Edge) | Instalador `.exe` / `.msi` |
-| Acceso al disco | API File System Access, carpeta a carpeta | Todas las unidades, desde Rust |
-| Papelera | Propia (`.papelera-mundo`) | Papelera de reciclaje de Windows |
-| Abrir archivos | Vista rápida o visor del navegador | Con su programa de Windows |
-| ZIP, terminal, «Mostrar en el Explorador» | — | ✅ |
-| Cambios hechos por otros programas | Al pulsar F5 | Se ven solos (vigilancia de carpetas) |
+| Lenguaje | Rust (egui + eframe) | HTML, CSS y JavaScript sin dependencias |
+| Cómo se abre | `Mundo.exe` portable | Doble clic en `index.html` (Chrome o Edge) |
+| Acceso al disco | Todas las unidades | API File System Access, carpeta a carpeta |
+| Papelera | Papelera de reciclaje de Windows | Propia (`.papelera-mundo`) |
+| ZIP, terminal, «Mostrar en el Explorador» | ✅ | — |
+| Cambios hechos por otros programas | Se ven solos | Al pulsar F5 |
+| Etiquetas, estante, renombrado masivo, análisis de espacio | Pendiente | ✅ |
 
-La interfaz es la misma: `src/js/03b-native.js` detecta si corre dentro de Tauri y cambia de motor.
+La versión nativa es la principal. La web se mantiene como demo sin instalar nada.
 
 ## Estructura
 
 ```
 mundo/
-├─ build.mjs           une src/ en index.html y dist/index.html
-├─ src/
-│  ├─ shell.html       esqueleto HTML
-│  ├─ styles.css       todo el diseño (temas con variables CSS)
-│  └─ js/              módulos en orden: utilidades, configuración, sistema de archivos,
-│                      motor nativo, demo, operaciones, vistas, paneles, vista previa,
-│                      interfaz, diálogos, acciones y arranque
-├─ src-tauri/          app de escritorio
-│  ├─ src/lib.rs       comandos nativos (listar, copiar, mover, Papelera, ZIP, vigilancia…)
-│  ├─ tauri.conf.json  ventana sin bordes, protocolo asset, instaladores NSIS y MSI
-│  └─ icons/           iconos generados desde brand/icon-1024.png
-└─ brand/              logo (icon.svg), banner y capturas del README
+├─ nativo/                 app de escritorio, 100 % Rust
+│  ├─ Cargo.toml
+│  ├─ build.rs             incrusta el icono en el .exe (solo Windows)
+│  ├─ assets/              icono y tipografía Inter (sin glifos de uso privado,
+│  │                       para no tapar los iconos de Phosphor)
+│  └─ src/
+│     ├─ main.rs           arranque, opciones de ventana y modo captura
+│     ├─ app.rs            estado: pestañas, paneles, comandos, deshacer,
+│     │                    portapapeles, mensajes de los hilos de fondo
+│     ├─ ui.rs             barra de título, barra lateral, pestañas, ruta,
+│     │                    vistas de detalles, mosaico y cuadrícula, atajos
+│     ├─ ui2.rs            inicio, vista previa, vista rápida, paleta,
+│     │                    ajustes, confirmaciones y avisos
+│     ├─ fsops.rs          operaciones de disco: listar, buscar, copiar,
+│     │                    mover, Papelera, ZIP, unidades (con pruebas)
+│     ├─ thumbs.rs         miniaturas en hilos con caché de texturas
+│     ├─ theme.rs          temas, colores, tipografía e iconos por tipo
+│     ├─ config.rs         ajustes guardados en JSON
+│     └─ util.rs           formato de tamaños y fechas, orden natural,
+│                          búsqueda difusa (con pruebas)
+├─ src/ · build.mjs        versión web: módulos que se unen en index.html
+└─ brand/                  logo (icon.svg), banner y capturas del README
 ```
 
 ## Comandos
+
+Desde `mundo/nativo`:
+
+```bash
+cargo run
+```
+
+```bash
+cargo test
+```
+
+```bash
+cargo build --release
+```
+
+Para comprobar que compila para Windows desde Linux o macOS:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+```
+
+```bash
+cargo check --target x86_64-pc-windows-msvc
+```
+
+Para regenerar la versión web, desde `mundo`:
 
 ```bash
 node build.mjs
 ```
 
+## Variables de entorno
+
+| Variable | Para qué sirve |
+|---|---|
+| `MUNDO_CONFIG_DIR` | Carpeta de ajustes. Por defecto `%APPDATA%\Mundo` (Windows) o `~/.config/Mundo`. |
+| `MUNDO_RENDERER=glow` | Fuerza OpenGL. Por defecto usa wgpu y, si falla, cae a OpenGL solo. |
+| `MUNDO_SIZE=1440x900` | Tamaño inicial de la ventana. |
+| `MUNDO_ZOOM=2` | Escala de la interfaz (útil para capturas nítidas). |
+| `MUNDO_DEBUG=1` | Muestra en la consola el tiempo hasta la primera imagen y el de cada listado. |
+| `MUNDO_SHOT=salida.png` | Modo captura: prepara una escena, guarda una foto de la ventana y cierra. |
+| `MUNDO_SHOT_DO="paso;paso"` | Pasos de la escena: `dir=ruta`, `dir2=ruta`, `pane=0`, `view=grid\|tiles\|details`, `select=a,b`, `filter=texto`, `search=texto`, `theme=id`, `palette=texto`, `settings`, `quicklook`, `home`, `trash`, `preview`, `nopreview`, `nosidebar`, `rename`, `toast=texto`, `grid=tamaño`. |
+
+Las capturas de `brand/screens/` se hacen así, con una carpeta de ejemplo y `MUNDO_ZOOM=2` en una ventana de 2880 × 1800.
+
+## Integración continua
+
+`.github/workflows/mundo-windows.yml` compila en `windows-latest` cada push que toque `mundo/nativo/`:
+
+1. `cargo test`.
+2. `cargo build --release`.
+3. Sube `Mundo.exe` como artefacto de la ejecución.
+4. Si el push es una etiqueta `v*`, crea una release con `Mundo.exe` y `Mundo-portable.zip`.
+
+Para publicar una versión:
+
 ```bash
-npm install
+git tag v1.0.0
 ```
 
 ```bash
-npm run dev
+git push origin v1.0.0
 ```
-
-```bash
-npm run app
-```
-
-- `node build.mjs` regenera `index.html` (web) y `dist/index.html` (escritorio).
-- `npm run dev` abre la app de escritorio en modo desarrollo.
-- `npm run app` crea los instaladores en `src-tauri/target/release/bundle/`.
-
-Para regenerar los iconos tras cambiar el logo:
-
-```bash
-npx tauri icon brand/icon-1024.png -o src-tauri/icons
-```
-
-## Requisitos para compilar en Windows
-
-- Node.js 18 o superior.
-- Rust estable (`rustup`).
-- Visual Studio Build Tools con «Desarrollo para el escritorio con C++».
-- WebView2 (ya viene con Windows 10 y 11).
 
 ## Limitaciones conocidas
 
 - Arrastrar archivos desde Mundo hacia otros programas todavía no funciona (sí al revés).
 - El menú contextual de Windows con extensiones de otros programas no está integrado.
-- El instalador no está firmado: SmartScreen avisa la primera vez.
+- Al cortar con <kbd>Ctrl</kbd> + <kbd>X</kbd> y pegar en el Explorador de Windows, el Explorador copia en vez de mover.
+- No hay miniaturas de vídeo ni de PDF.
+- El ejecutable no está firmado: SmartScreen avisa la primera vez.

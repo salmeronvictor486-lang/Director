@@ -1,6 +1,6 @@
 // Une los fuentes de src/ en un único index.html autocontenido.
 // Uso: node build.mjs
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +14,4 @@ const js = readdirSync(join(src, 'js')).filter(f => f.endsWith('.js')).sort()
 const shell = readFileSync(join(src, 'shell.html'), 'utf8');
 const out = shell.replace('/*CSS*/', () => css).replace('/*JS*/', () => js);
 writeFileSync(join(root, 'index.html'), out);
-// copia para la app de escritorio (Tauri lee dist/)
-mkdirSync(join(root, 'dist'), { recursive: true });
-writeFileSync(join(root, 'dist', 'index.html'), out);
 console.log(`index.html · ${(out.length / 1024).toFixed(0)} KB`);
