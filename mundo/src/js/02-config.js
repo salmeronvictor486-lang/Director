@@ -23,7 +23,7 @@ const TAG_COLORS = { red: '#e5484d', orange: '#f76b15', yellow: '#f5c518', green
 const DEFAULT_CONFIG = {
   theme: 'grafito', accent: '', density: 'normal', fontSize: 13, radius: 8, font: 'system', customFont: '',
   showHidden: false, showExt: true, foldersFirst: true, dateMode: 'relative', units: 'iec',
-  openMode: TOUCH ? 'single' : 'double', openFile: 'quicklook', defaultView: 'details', gridSize: 96, thumbs: true,
+  openMode: TOUCH ? 'single' : 'double', openFile: 'quicklook', nativeOpen: 'system', defaultView: 'details', gridSize: 96, thumbs: true,
   confirmDelete: true, useTrash: true, animations: true, glass: true, stripes: false, folderColors: true,
   sidebar: !TOUCH, preview: !TOUCH && innerWidth > 1100, dual: false, sideW: 232, prevW: 340,
   cols: { name: 320, mtime: 150, type: 150, size: 96, loc: 280 },

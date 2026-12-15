@@ -239,7 +239,7 @@ function buildDemo() {
     dir('Imágenes', [dir('Viajes', viajes, 20), dir('Capturas', capturas, 2),
       txt('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#141518"/><circle cx="60" cy="60" r="34" fill="none" stroke="#ff7a45" stroke-width="6"/><ellipse cx="60" cy="60" rx="14" ry="34" fill="none" stroke="#ff7a45" stroke-width="4"/><path d="M28 48h64M28 72h64" stroke="#ff7a45" stroke-width="4"/></svg>', 15),
       img('fondo-escritorio.jpg', 30)], 2),
-    dir('Música', [...['Ritmo de mañana', 'Paseo nocturno', 'Lluvia en Terrassa', 'Ola lenta', 'Bucle infinito'].map((n, i) => gen(`${String(i + 1).padStart(2, '0')} ${n}.wav`, 176444, async () => makeWav(i + 3), 50 + i)),
+    dir('Música', [...['Ritmo de mañana', 'Paseo nocturno', 'Lluvia de otoño', 'Ola lenta', 'Bucle infinito'].map((n, i) => gen(`${String(i + 1).padStart(2, '0')} ${n}.wav`, 176444, async () => makeWav(i + 3), 50 + i)),
       fake('directo-2025.mp3', 9_412_331, 300), fake('podcast-episodio-12.mp3', 48_120_004, 120)], 50),
     dir('Vídeos', [fake('viaje-2026.mp4', 734_221_000, 40), fake('tutorial-bucles.mkv', 1_204_330_112, 80), fake('clip-corto.webm', 12_440_120, 7)], 40),
     dir('Código', [

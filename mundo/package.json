@@ -1,0 +1,15 @@
+{
+  "name": "mundo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mundo · explorador de archivos",
+  "scripts": {
+    "build:web": "node build.mjs",
+    "dev": "node build.mjs && tauri dev",
+    "app": "node build.mjs && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -32,8 +32,11 @@ function validName(name) {
   return null;
 }
 
+const roGuard = m => { if (m && m.readonly) { toast(`«${m.name}» es de solo lectura`, { type: 'error' }); return true; } return false; };
+
 async function copyInto(src, destDir, name) {
   const be = destDir.mount.backend;
+  if (be.copy && src.mount.backend === be) { await be.copy(src, destDir, name); tick(); return; }
   if (src.kind === 'file') {
     const f = await src.mount.backend.file(src);
     await be.write(destDir, name, f); tick();
@@ -57,7 +60,7 @@ async function moveNode(src, destDir, name) {
   if (src.kind === 'dir' && isAncestor(src, destDir)) throw new Error('No se puede mover una carpeta dentro de sí misma');
   const oldKey = src.key, srcParent = src.parent;
   let ok = false;
-  if (src.mount === destDir.mount) ok = await src.mount.backend.move(src, destDir, name);
+  if (src.mount === destDir.mount || (src.mount.backend === destDir.mount.backend && src.mount.backend.crossMove)) ok = await src.mount.backend.move(src, destDir, name);
   if (!ok) {
     if (src.mount === destDir.mount && src.parent === destDir && src.name.toLowerCase() === name.toLowerCase() && src.mount.kind === 'disk') {
       // Cambiar solo mayúsculas en disco sin move(): paso intermedio
@@ -70,14 +73,14 @@ async function moveNode(src, destDir, name) {
       await src.mount.backend.remove(src);
     }
   } else tick();
-  const newKey = destDir.mount.id === src.mount.id ? (destDir.parent ? destDir.key + '/' + name : destDir.mount.id + ':/' + name) : null;
+  const newKey = destDir.parent ? destDir.key + '/' + name : destDir.mount.id + ':/' + name;
   if (newKey) remapKeys(oldKey, newKey);
   await refreshDir(srcParent);
   if (destDir !== srcParent) await refreshDir(destDir);
 }
-async function movePath(m, from, to) {
+async function movePath(m, from, to, m2 = m) {
   const src = await resolve(m, from);
-  const dest = await resolve(m, to.slice(0, -1));
+  const dest = await resolve(m2, to.slice(0, -1));
   await moveNode(src, dest, to[to.length - 1]);
 }
 
@@ -115,13 +118,31 @@ async function trashDir(m) {
   if (!t) { await m.backend.mkdir(m.root, TRASH); await ensureChildren(m.root, true); t = m.root.children.find(k => k.name === TRASH); }
   return t;
 }
+/* Devuelve { m, from, to }; to = null si fue a la Papelera del sistema */
 async function trashNode(n) {
-  const m = n.mount, t = await trashDir(m);
+  const m = n.mount;
+  if (m.backend.sysTrash) { const from = n.path, p = n.parent; await m.backend.trash([n]); await refreshDir(p); return { m: m.id, from, to: null }; }
+  const t = await trashDir(m);
   const tname = await uniqueName(t, n.name, n.kind);
   const orig = n.path;
   await moveNode(n, t, tname);
   const idx = trashIdx(m.id); idx[tname] = { from: orig, at: Date.now() }; setTrashIdx(m.id, idx);
-  return [TRASH, tname];
+  return { m: m.id, from: orig, to: [TRASH, tname] };
+}
+function trashParts(items) {
+  const mv = items.filter(i => i.to), sys = items.filter(i => !i.to), parts = [];
+  if (mv.length) parts.push({ t: 'move', items: mv });
+  if (sys.length) parts.push({ t: 'systrash', items: sys });
+  return parts;
+}
+async function sysUntrash(items) {
+  const byM = new Map();
+  for (const it of items) { const m = mountOf(it.m); if (m) (byM.get(m) || byM.set(m, []).get(m)).push(it.from); }
+  for (const [m, paths] of byM) {
+    const n = await nv('untrash_paths', { paths: paths.map(p => absOf(m, p)) });
+    if (n < paths.length) toast('Algún elemento ya no estaba en la Papelera de reciclaje', { type: 'error' });
+    for (const p of paths) { const d = await resolve(m, p.slice(0, -1), true); await refreshDir(d); }
+  }
 }
 
 /* ---------- Historial ---------- */
@@ -131,7 +152,8 @@ async function applyPart(p, dir) {
     const list = dir > 0 ? p.items : [...p.items].reverse();
     for (const it of list) {
       const m = mountOf(it.m), [a, b] = dir > 0 ? [it.from, it.to] : [it.to, it.from];
-      await movePath(m, a, b);
+      const [ma, mb] = it.m2 ? (dir > 0 ? [m, mountOf(it.m2)] : [mountOf(it.m2), m]) : [m, m];
+      await movePath(ma, a, b, mb);
       if (a[0] === TRASH || b[0] === TRASH) {
         const idx = trashIdx(m.id);
         if (a[0] === TRASH) delete idx[a[1]]; else idx[b[1]] = { from: a, at: Date.now() };
@@ -143,14 +165,20 @@ async function applyPart(p, dir) {
       p.trashed = [];
       for (const it of [...p.items].reverse()) {
         const m = mountOf(it.m); const n = await resolve(m, it.path);
-        p.trashed.push({ m: it.m, from: it.path, to: await trashNode(n) });
+        p.trashed.push(await trashNode(n));
       }
     } else {
+      const sys = (p.trashed || []).filter(t => !t.to);
+      if (sys.length) await sysUntrash(sys);
       for (const t of [...(p.trashed || [])].reverse()) {
+        if (!t.to) continue;
         const m = mountOf(t.m); await movePath(m, t.to, t.from);
         const idx = trashIdx(m.id); delete idx[t.to[1]]; setTrashIdx(m.id, idx);
       }
     }
+  } else if (p.t === 'systrash') {
+    if (dir < 0) await sysUntrash(p.items);
+    else for (const it of p.items) { const n = await resolve(mountOf(it.m), it.from); await trashNode(n); }
   }
 }
 function undo() {
@@ -174,6 +202,7 @@ const plural = (n, a, b) => `${fmtNum(n)} ${n === 1 ? a : b}`;
 async function opRename(node, newName) {
   newName = newName.trim();
   if (newName === node.name) return;
+  if (roGuard(node.mount)) return;
   const err = validName(newName); if (err) return toast(err, { type: 'error' });
   const kids = await ensureChildren(node.parent, false, false);
   if (kids.some(k => k !== node && k.name.toLowerCase() === newName.toLowerCase())) return toast(`Ya existe «${newName}» en esta carpeta`, { type: 'error' });
@@ -185,6 +214,7 @@ async function opRename(node, newName) {
   });
 }
 async function opBulkRename(pairs) { // [{node,newName}]
+  if (pairs.length && roGuard(pairs[0].node.mount)) return;
   return runOp('Renombrado masivo', async () => {
     S.progress.total = pairs.length;
     const items = [];
@@ -205,6 +235,7 @@ async function opBulkRename(pairs) { // [{node,newName}]
   });
 }
 async function opNewFolder(dir, base = 'Nueva carpeta') {
+  if (roGuard(dir.mount)) return;
   return runOp('Nueva carpeta', async () => {
     const name = await uniqueName(dir, base, 'dir');
     await dir.mount.backend.mkdir(dir, name); await refreshDir(dir);
@@ -213,6 +244,7 @@ async function opNewFolder(dir, base = 'Nueva carpeta') {
   });
 }
 async function opNewFile(dir, base = 'Nuevo documento.txt', blob = new Blob([''], { type: 'text/plain' })) {
+  if (roGuard(dir.mount)) return;
   return runOp('Nuevo archivo', async () => {
     const name = await uniqueName(dir, base, 'file');
     await dir.mount.backend.write(dir, name, blob); await refreshDir(dir);
@@ -223,14 +255,15 @@ async function opNewFile(dir, base = 'Nuevo documento.txt', blob = new Blob(['']
 async function opDelete(nodes, permanent) {
   nodes = nodes.filter(n => n.parent);
   if (!nodes.length) return;
+  if (nodes[0].mount.kind !== 'systrash' && roGuard(nodes[0].mount)) return;
   const inTrash = nodes.some(n => n.inTrash());
   permanent = permanent || !S.config.useTrash || inTrash;
   const what = nodes.length === 1 ? `«${nodes[0].name}»` : plural(nodes.length, 'elemento', 'elementos');
   if (permanent) {
-    const ok = await confirmDlg('Eliminar definitivamente', `${what} se borrará${nodes.length > 1 ? 'n' : ''} del ${nodes[0].mount.kind === 'disk' ? 'disco' : 'mundo'} y no se podrá deshacer.`, 'Eliminar', true);
+    const ok = await confirmDlg('Eliminar definitivamente', `${what} se borrará${nodes.length > 1 ? 'n' : ''} del ${['disk', 'native', 'systrash'].includes(nodes[0].mount.kind) ? 'disco' : 'mundo'} y no se podrá deshacer.`, 'Eliminar', true);
     if (!ok) return;
   } else if (S.config.confirmDelete && nodes.length > 20) {
-    if (!await confirmDlg('Mover a la papelera', `¿Mover ${what} a la papelera de Mundo?`, 'Mover')) return;
+    if (!await confirmDlg('Mover a la papelera', `¿Mover ${what} a la ${nodes[0].mount.backend.sysTrash ? 'Papelera de reciclaje' : 'papelera de Mundo'}?`, 'Mover')) return;
   }
   return runOp(permanent ? 'Eliminando' : 'Moviendo a la papelera', async () => {
     S.progress.total = nodes.length;
@@ -244,13 +277,21 @@ async function opDelete(nodes, permanent) {
       toast(`${what} eliminado${nodes.length > 1 ? 's' : ''} definitivamente`);
       return;
     }
-    const items = [];
-    for (const n of nodes) { const from = n.path, m = n.mount.id; const to = await trashNode(n); items.push({ m, from, to }); }
-    record(`Eliminar ${what}`, [{ t: 'move', items }]);
+    const items = [], sys = nodes.filter(n => n.mount.backend.sysTrash);
+    if (sys.length) {
+      // de una vez: la Papelera de Windows agrupa la operación
+      const parents = new Set(sys.map(n => n.parent));
+      for (const m of new Set(sys.map(n => n.mount))) await m.backend.trash(sys.filter(n => n.mount === m));
+      for (const n of sys) items.push({ m: n.mount.id, from: n.path, to: null });
+      for (const p of parents) await refreshDir(p);
+    }
+    for (const n of nodes) if (!n.mount.backend.sysTrash) items.push(await trashNode(n));
+    record(`Eliminar ${what}`, trashParts(items));
     toast(`${what} a la papelera`, { action: { label: 'Deshacer', run: undo } });
   });
 }
 async function opRestore(nodes) {
+  if (nodes.length && nodes[0].mount.kind === 'systrash') return sysRestore(nodes);
   return runOp('Restaurar', async () => {
     const items = [];
     for (const n of nodes) {
@@ -268,6 +309,7 @@ async function opRestore(nodes) {
   });
 }
 async function opEmptyTrash(m) {
+  if (m && (m.kind === 'native' || m.kind === 'systrash')) return sysEmptyTrash();
   const t = (await ensureChildren(m.root)).find(k => k.name === TRASH);
   if (!t) return toast('La papelera ya está vacía');
   const kids = await ensureChildren(t);
@@ -283,28 +325,34 @@ async function opEmptyTrash(m) {
 async function opTransfer(nodes, destDir, mode) {
   nodes = nodes.filter(n => n.parent && !(n.kind === 'dir' && isAncestor(n, destDir)));
   if (!nodes.length) return toast('No se puede soltar una carpeta dentro de sí misma', { type: 'error' });
+  if (roGuard(destDir.mount)) return;
+  if (mode === 'move' && nodes.some(n => n.mount.readonly)) mode = 'copy';
   const label = mode === 'move' ? 'Moviendo' : 'Copiando';
   return runOp(label, async () => {
-    let total = 0; for (const n of nodes) total += await countItems(n);
+    const fast = destDir.mount.backend.copy && nodes.every(n => n.mount.backend === destDir.mount.backend);
+    let total = 0; if (fast) total = nodes.length; else for (const n of nodes) total += await countItems(n);
     S.progress.total = total;
     const moves = [], creates = [], extraTrash = [];
     for (const n of nodes) {
       if (mode === 'move' && n.parent === destDir) continue;
       const name = await uniqueName(destDir, n.name, n.kind);
-      if (mode === 'move' && n.mount === destDir.mount) {
+      const sameBe = n.mount === destDir.mount || (n.mount.backend === destDir.mount.backend && n.mount.backend.crossMove);
+      if (mode === 'move' && sameBe) {
         const from = n.path; await moveNode(n, destDir, name);
-        moves.push({ m: destDir.mount.id, from, to: [...destDir.path, name] });
+        const it = { m: n.mount.id, from, to: [...destDir.path, name] };
+        if (n.mount !== destDir.mount) it.m2 = destDir.mount.id;
+        moves.push(it);
       } else {
         await copyInto(n, destDir, name);
         creates.push({ m: destDir.mount.id, path: [...destDir.path, name] });
-        if (mode === 'move') { const from = n.path, m = n.mount.id; extraTrash.push({ m, from, to: await trashNode(n) }); }
+        if (mode === 'move') extraTrash.push(await trashNode(n));
       }
     }
     await refreshDir(destDir);
     const parts = [];
     if (creates.length) parts.push({ t: 'create', items: creates });
     if (moves.length) parts.push({ t: 'move', items: moves });
-    if (extraTrash.length) parts.push({ t: 'move', items: extraTrash });
+    if (extraTrash.length) parts.push(...trashParts(extraTrash));
     const n = moves.length + creates.length;
     if (n) {
       record(`${mode === 'move' ? 'Mover' : 'Copiar'} ${plural(n, 'elemento', 'elementos')}`, parts);
@@ -315,6 +363,7 @@ async function opTransfer(nodes, destDir, mode) {
 
 /* Importar desde el sistema (arrastrar desde Windows, pegar imágenes) */
 async function opImport(destDir, list) { // list: [{handle}|{file}]
+  if (roGuard(destDir.mount)) return;
   return runOp('Importando', async () => {
     const creates = [];
     const tmpM = { id: 'tmp', name: 'tmp', kind: 'disk', backend: DiskBackend };
@@ -346,6 +395,7 @@ async function opImport(destDir, list) { // list: [{handle}|{file}]
 }
 
 async function opSaveText(node, text) {
+  if (roGuard(node.mount)) return;
   return runOp('Guardar', async () => {
     await node.mount.backend.write(node.parent, node.name, new Blob([text], { type: mimeOf(node.name) || 'text/plain' }));
     await refreshDir(node.parent); toast(`«${node.name}» guardado`);

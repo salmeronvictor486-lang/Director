@@ -36,7 +36,7 @@ async function pasteInto(dest) {
   toast('No hay nada para pegar');
 }
 async function copyPaths(nodes) {
-  const txt = nodes.map(n => (n.mount.kind === 'disk' ? n.mount.name : n.mount.name) + n.pathStr).join('\n');
+  const txt = nodes.map(n => n.mount.kind === 'native' ? absPath(n) : n.mount.name + n.pathStr).join('\n');
   try { await navigator.clipboard.writeText(txt); toast('Ruta copiada'); } catch { toast(txt); }
 }
 function destItems(p, nodes, mode) {
@@ -107,12 +107,19 @@ function colItems() {
 function itemMenu(p, nodes, x, y) {
   if (!nodes.length) return;
   const one = nodes.length === 1 ? nodes[0] : null, dirs = nodes.filter(n => n.kind === 'dir'), inTrash = nodes.some(n => n.inTrash());
+  const nat = nodes.every(n => n.mount.kind === 'native'), ro = nodes.some(n => n.mount.readonly) && !inTrash;
   const sameParent = nodes.every(n => n.parent === nodes[0].parent);
   Menu.show(x, y, [
     one && (one.kind === 'dir' ? { label: 'Abrir', icon: 'folder', kbd: 'Enter', run: () => p.open(one) } : { label: 'Vista rápida', icon: 'eye', kbd: currentKey('quicklook'), run: () => QuickLook.open(p, one) }),
     dirs.length ? { label: dirs.length > 1 ? `Abrir ${dirs.length} en pestañas` : 'Abrir en pestaña nueva', icon: 'tab', run: () => dirs.forEach(d => p.addTab(d.mount.id, d.path, false)) } : null,
     one ? { label: 'Abrir en el otro panel', icon: 'split', kbd: currentKey('openOther'), run: () => p.open(one, 'other') } : null,
-    one && one.kind === 'file' ? { label: 'Abrir con el navegador', icon: 'open', run: () => openInBrowser(one) } : null,
+    one && one.kind === 'file' && nat ? { label: 'Abrir con su programa', icon: 'open', run: () => sysOpen(one) } : null,
+    one && one.kind === 'file' && nat && IS_WIN ? { label: 'Abrir con…', icon: 'open', run: () => sysOpenWith(one) } : null,
+    one && one.kind === 'file' && !NATIVE ? { label: 'Abrir con el navegador', icon: 'open', run: () => openInBrowser(one) } : null,
+    one && one.ext === 'zip' && nat ? { label: 'Explorar el ZIP', icon: 'zip', run: () => openZip(one, p) } : null,
+    one && one.ext === 'zip' && nat ? { label: 'Extraer aquí', icon: 'extract', run: () => opExtract(one) } : null,
+    one && nat ? { label: 'Mostrar en el Explorador de Windows', icon: 'folder', run: () => sysReveal(one) } : null,
+    one && one.kind === 'dir' && nat ? { label: 'Abrir terminal aquí', icon: 'terminal', run: () => sysTerminal(one) } : null,
     one && (['code', 'text'].includes(one.cat) || one.ext === 'svg') ? { label: 'Editar', icon: 'rename', run: () => QuickLook.open(p, one, true) } : null,
     { sep: true },
     inTrash ? { label: 'Restaurar', icon: 'restore', run: () => opRestore(nodes) } : null,
@@ -125,15 +132,16 @@ function itemMenu(p, nodes, x, y) {
     { sep: true },
     one ? { label: 'Renombrar', icon: 'rename', kbd: currentKey('rename'), run: () => Rename.start(p, one) } : { label: 'Renombrar en bloque…', icon: 'rename', kbd: currentKey('bulkRename'), run: () => BulkRename.open(p, nodes) },
     { swatches: Object.entries(TAG_COLORS).map(([id, color]) => ({ id, color, label: S.config.tagNames[id], on: nodes.every(n => (S.tags[n.key] || []).includes(id)) })), onSwatch: c => toggleTag(nodes, c) },
+    nat && sameParent ? { label: 'Comprimir en ZIP', icon: 'zip', run: () => opCompress(nodes) } : null,
     { label: 'Añadir al estante', icon: 'shelf', kbd: currentKey('addShelf'), run: () => Shelf.add(nodes) },
     one && one.kind === 'dir' ? { label: 'Añadir a favoritos', icon: 'star', run: () => addFav(one) } : null,
     { label: 'Copiar ruta', icon: 'link', kbd: currentKey('copyPath'), run: () => copyPaths(nodes) },
-    one && one.kind === 'file' ? { label: 'Descargar una copia', icon: 'download', run: () => downloadNode(one) } : null,
+    one && one.kind === 'file' && !NATIVE ? { label: 'Descargar una copia', icon: 'download', run: () => downloadNode(one) } : null,
     one && one.kind === 'dir' ? { label: 'Analizar espacio', icon: 'pie', run: () => Space.open(one, p) } : null,
     { sep: true },
     { label: 'Propiedades', icon: 'info', kbd: currentKey('properties'), run: () => Properties.open(nodes) },
-    { label: inTrash ? 'Eliminar definitivamente' : 'Mover a la papelera', icon: 'trash', danger: true, kbd: inTrash ? currentKey('delPerm') : currentKey('del'), run: () => opDelete(nodes, inTrash) },
-    !inTrash ? { label: 'Eliminar definitivamente', icon: 'trash', danger: true, kbd: currentKey('delPerm'), run: () => opDelete(nodes, true) } : null,
+    ro ? null : { label: inTrash ? 'Eliminar definitivamente' : 'Mover a la papelera', icon: 'trash', danger: true, kbd: inTrash ? currentKey('delPerm') : currentKey('del'), run: () => opDelete(nodes, inTrash) },
+    !inTrash && !ro ? { label: 'Eliminar definitivamente', icon: 'trash', danger: true, kbd: currentKey('delPerm'), run: () => opDelete(nodes, true) } : null,
   ].filter(Boolean));
 }
 function bgMenu(p, x, y) {
@@ -148,7 +156,9 @@ function bgMenu(p, x, y) {
     { label: 'Actualizar', icon: 'refresh', kbd: currentKey('refresh'), run: () => p.refresh() },
     { sep: true },
     { label: 'Seleccionar todo', kbd: currentKey('selectAll'), run: () => runAction('selectAll', { pane: p }) },
-    d && d.isTrash ? { label: 'Vaciar papelera', icon: 'trash', danger: true, run: () => opEmptyTrash(d.mount) } : null,
+    d && (d.isTrash || (d.mount.kind === 'systrash' && !d.parent)) ? { label: 'Vaciar papelera', icon: 'trash', danger: true, run: () => opEmptyTrash(d.mount) } : null,
+    d && d.mount.kind === 'native' ? { label: 'Abrir terminal aquí', icon: 'terminal', run: () => sysTerminal(d) } : null,
+    d && d.mount.kind === 'native' ? { label: 'Abrir en el Explorador de Windows', icon: 'open', run: () => sysOpen(d) } : null,
     d ? { label: 'Abrir en pestaña nueva', icon: 'tab', run: () => p.addTab(t.m, t.path) } : null,
     d ? { label: 'Abrir en el otro panel', icon: 'split', run: () => otherPane(p).navigate(t.m, t.path) } : null,
     d ? { label: 'Añadir a favoritos', icon: 'star', run: () => addFav(d) } : null,
@@ -226,7 +236,7 @@ const Settings = {
     } else if (sec === 'behav') {
       b.innerHTML = `<h4>Ratón y teclado</h4>
         ${this.seg('openMode', 'Abrir elementos con', [['double', 'Doble clic'], ['single', 'Un clic']])}
-        ${this.sel('openFile', 'Al abrir un archivo', [['quicklook', 'Vista rápida dentro de Mundo'], ['browser', 'Visor del navegador'], ['download', 'Descargar una copia']])}
+        ${NATIVE ? this.sel('nativeOpen', 'Al abrir un archivo', [['system', 'Con su programa de Windows'], ['quicklook', 'Vista rápida dentro de Mundo']]) : this.sel('openFile', 'Al abrir un archivo', [['quicklook', 'Vista rápida dentro de Mundo'], ['browser', 'Visor del navegador'], ['download', 'Descargar una copia']])}
         ${this.sw('typeAhead', 'Saltar escribiendo', 'Teclea el nombre para ir a un archivo')}
         <h4>Seguridad</h4>
         ${this.sw('useTrash', 'Usar la papelera de Mundo', 'Supr mueve a «.papelera-mundo» y se puede deshacer')}
