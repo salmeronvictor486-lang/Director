@@ -36,12 +36,40 @@ pub fn now() -> i64 {
     secs(Ok(SystemTime::now()))
 }
 
-pub fn same_path(a: &Path, b: &Path) -> bool {
-    if cfg!(windows) {
-        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
-    } else {
-        a == b
+/// Ruta troceada en componentes: en Windows acepta `/` y `\\` y no distingue mayúsculas.
+fn parts(p: &Path) -> Vec<String> {
+    p.components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .map(|c| {
+            let s = c.as_os_str().to_string_lossy();
+            if cfg!(windows) {
+                s.to_lowercase()
+            } else {
+                s.into_owned()
+            }
+        })
+        .collect()
+}
+
+/// Forma absoluta y sin enlaces cuando se puede (también si el último tramo aún no existe).
+fn resolved(p: &Path) -> PathBuf {
+    if let Ok(c) = p.canonicalize() {
+        return c;
     }
+    match (p.parent(), p.file_name()) {
+        (Some(dir), Some(name)) => dir.canonicalize().map(|d| d.join(name)).unwrap_or_else(|_| p.to_path_buf()),
+        _ => p.to_path_buf(),
+    }
+}
+
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    parts(a) == parts(b)
+}
+
+/// `true` si `child` está dentro de `parent` (sin ser la misma ruta).
+pub fn is_inside(child: &Path, parent: &Path) -> bool {
+    let (c, p) = (parts(&resolved(child)), parts(&resolved(parent)));
+    c.len() > p.len() && c.starts_with(&p)
 }
 
 pub fn ext_of(name: &str) -> String {
@@ -288,9 +316,7 @@ pub fn check_target(from: &Path, to: &Path) -> Res<()> {
     if fs::symlink_metadata(to).is_ok() && !same_path(from, to) {
         return Err(ioe(io::ErrorKind::AlreadyExists.into(), to));
     }
-    let (f, t) = (from.to_string_lossy().to_lowercase(), to.to_string_lossy().to_lowercase());
-    let sep = std::path::MAIN_SEPARATOR;
-    if t.starts_with(&format!("{}{sep}", f.trim_end_matches(sep))) {
+    if is_inside(to, from) {
         return Err("No se puede meter una carpeta dentro de sí misma".into());
     }
     Ok(())
@@ -810,6 +836,9 @@ mod tests {
         assert_eq!(fs::read(d.join("b/x.txt")).unwrap(), b"hola");
         assert!(copy_path(&d.join("a"), &d.join("b"), &n).is_err(), "no pisa destinos");
         assert!(copy_path(&d.join("a"), &d.join("a/dentro"), &n).is_err(), "no se copia en sí misma");
+        assert!(copy_path(&d.join("a"), &d.join("a").join("dentro"), &n).is_err(), "no se copia en sí misma");
+        assert!(copy_path(&d.join("A"), &d.join("a").join("x"), &n).is_err() || !cfg!(windows));
+        assert!(is_inside(&d.join("a/b/c"), &d.join("a")) && !is_inside(&d.join("ab"), &d.join("a")));
 
         move_path(&d.join("y.bin"), &d.join("b/y.bin"), &n).unwrap();
         assert!(!d.join("y.bin").exists() && d.join("b/y.bin").exists());

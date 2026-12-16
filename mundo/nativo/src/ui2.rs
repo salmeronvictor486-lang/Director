@@ -420,7 +420,7 @@ fn quicklook(app: &mut App, ctx: &egui::Context, acts: &mut Vec<Act>) {
     };
     let screen = ctx.content_rect();
     let size = vec2((screen.width() * 0.78).min(1200.0), (screen.height() * 0.8).min(900.0));
-    let modal = egui::Modal::new(Id::new("quicklook")).frame(egui::Frame::new().fill(pal.t.bg2).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(16)).stroke(Stroke::new(1.0, pal.t.line))).show(ctx, |ui| {
+    let modal = egui::Modal::new(Id::new("quicklook")).frame(egui::Frame::new().fill(pal.over).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(16)).stroke(Stroke::new(1.0, pal.t.line))).show(ctx, |ui| {
         ui.set_width(size.x);
         ui.set_height(size.y);
         ui.horizontal(|ui| {
@@ -589,7 +589,7 @@ fn palette(app: &mut App, ctx: &egui::Context, acts: &mut Vec<Act>) {
     });
     egui::Area::new(Id::new("palette")).order(egui::Order::Foreground).fixed_pos(pos2(screen.center().x - width / 2.0, screen.top() + 70.0)).show(ctx, |ui| {
         egui::Frame::new()
-            .fill(pal.t.bg2)
+            .fill(pal.over)
             .stroke(Stroke::new(1.0, pal.t.line))
             .corner_radius(CornerRadius::same(pal.radius + 6))
             .shadow(ctx.global_style().visuals.window_shadow)
@@ -677,7 +677,7 @@ fn settings(app: &mut App, ctx: &egui::Context) {
     let mut changed = false;
     let mut restyle = false;
     let modal = egui::Modal::new(Id::new("settings"))
-        .frame(egui::Frame::new().fill(pal.t.bg2).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(20)).stroke(Stroke::new(1.0, pal.t.line)))
+        .frame(egui::Frame::new().fill(pal.over).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(20)).stroke(Stroke::new(1.0, pal.t.line)))
         .show(ctx, |ui| {
             ui.set_width(600.0);
             ui.horizontal(|ui| {
@@ -776,6 +776,41 @@ fn settings(app: &mut App, ctx: &egui::Context) {
                     }
                     ui.end_row();
                 });
+
+                head(ui, &pal, "Efecto cristal");
+                ui.horizontal_wrapped(|ui| {
+                    for (v, l, tip) in crate::glass::MODES {
+                        if ui.selectable_label(app.cfg.glass == v, l).on_hover_text(tip).clicked() && app.cfg.glass != v {
+                            app.cfg.glass = v.into();
+                            restyle = true;
+                        }
+                    }
+                });
+                if crate::glass::wanted(&app.cfg.glass) {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Opacidad del fondo");
+                        ui.add_space(12.0);
+                        let s = egui::Slider::new(&mut app.cfg.glass_alpha, 0.1..=0.95).step_by(0.05).custom_formatter(|v, _| format!("{:.0} %", v * 100.0));
+                        if ui.add(s).changed() {
+                            restyle = true;
+                        }
+                    });
+                    if !crate::glass::live() {
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("{}  Se activa al reiniciar Mundo.", ph::INFO)).color(pal.t.fg2));
+                            if ui.button(format!("{}  Reiniciar ahora", ph::ARROW_CLOCKWISE)).clicked() {
+                                app.save_now();
+                                if crate::glass::relaunch() {
+                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                                }
+                            }
+                        });
+                    } else if cfg!(not(windows)) {
+                        ui.label(RichText::new("El desenfoque depende del compositor de tu escritorio.").color(pal.t.fg2).size(pal.font - 1.5));
+                    }
+                }
 
                 head(ui, &pal, "Comportamiento");
                 let toggles: [(&mut bool, &str); 10] = [
@@ -880,7 +915,7 @@ fn confirm(app: &mut App, ctx: &egui::Context) {
     };
     let mut answer: Option<bool> = None;
     let modal = egui::Modal::new(Id::new("confirm"))
-        .frame(egui::Frame::new().fill(pal.t.bg2).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(20)).stroke(Stroke::new(1.0, pal.t.line)))
+        .frame(egui::Frame::new().fill(pal.over).corner_radius(CornerRadius::same(pal.radius + 6)).inner_margin(egui::Margin::same(20)).stroke(Stroke::new(1.0, pal.t.line)))
         .show(ctx, |ui| {
             ui.set_width(380.0);
             ui.horizontal(|ui| {
@@ -938,7 +973,7 @@ fn toasts(app: &mut App, ctx: &egui::Context, acts: &mut Vec<Act>) {
             .anchor(Align2::RIGHT_BOTTOM, vec2(-18.0, y - screen.bottom()))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(pal.t.bg3)
+                    .fill(pal.over)
                     .stroke(Stroke::new(1.0, pal.t.line))
                     .corner_radius(pal.r())
                     .shadow(ctx.global_style().visuals.popup_shadow)

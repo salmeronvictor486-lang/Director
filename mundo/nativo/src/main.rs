@@ -5,6 +5,7 @@
 mod app;
 mod config;
 mod fsops;
+mod glass;
 mod theme;
 mod thumbs;
 mod ui;
@@ -116,7 +117,11 @@ pub fn shot_step(app: &mut app::App, ctx: &egui::Context) {
         let [w, h] = img.size();
         let mut buf = Vec::with_capacity(w * h * 4);
         for p in img.pixels() {
-            buf.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+            if glass::live() {
+                buf.extend_from_slice(&p.to_srgba_unmultiplied());
+            } else {
+                buf.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+            }
         }
         match image::RgbaImage::from_raw(w as u32, h as u32, buf).map(|i| i.save(&shot.out)) {
             Some(Ok(())) => eprintln!("captura guardada en {}", shot.out.display()),
@@ -131,8 +136,15 @@ pub fn shot_step(app: &mut app::App, ctx: &egui::Context) {
 struct Mundo(app::App);
 
 impl eframe::App for Mundo {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         ui::draw(&mut self.0, ui);
+        let app = &mut self.0;
+        if app.backdrop_dirty && glass::live() {
+            app.backdrop_dirty = false;
+            if let Err(e) = glass::apply(frame, &app.cfg.glass, app.pal.t.dark) {
+                eprintln!("efecto cristal no disponible: {e}");
+            }
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -140,6 +152,10 @@ impl eframe::App for Mundo {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if glass::live() {
+            // la ventana es transparente: el fondo lo pintan los paneles (con su opacidad)
+            return [0.0; 4];
+        }
         let c = self.0.pal.t.bg;
         [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0, 1.0]
     }
@@ -151,7 +167,7 @@ fn icon() -> egui::IconData {
     egui::IconData { rgba: img.into_raw(), width: w, height: h }
 }
 
-fn options(renderer: eframe::Renderer, shot: bool) -> eframe::NativeOptions {
+fn options(renderer: eframe::Renderer, shot: bool, transparent: bool) -> eframe::NativeOptions {
     let size = std::env::var("MUNDO_SIZE")
         .ok()
         .and_then(|s| s.split_once('x').and_then(|(a, b)| Some([a.parse().ok()?, b.parse().ok()?])))
@@ -163,7 +179,7 @@ fn options(renderer: eframe::Renderer, shot: bool) -> eframe::NativeOptions {
             .with_inner_size(size)
             .with_min_inner_size([760.0, 480.0])
             .with_decorations(false)
-            .with_transparent(false)
+            .with_transparent(transparent)
             .with_icon(icon()),
         renderer,
         // Ctrl+C/X/V y Mayús+Supr llegan como teclas: Mundo decide si son archivos o texto
@@ -179,12 +195,18 @@ fn main() -> eframe::Result {
     let shot = Shot::from_env();
     let is_shot = shot.is_some();
     let shot = Mutex::new(shot);
-    let pick = std::env::var("MUNDO_RENDERER").unwrap_or_default().to_lowercase();
+    let mut pick = std::env::var("MUNDO_RENDERER").unwrap_or_default().to_lowercase();
+    // El cristal necesita una ventana transparente, que en Windows solo va bien con OpenGL.
+    let transparent = glass::wanted(&config::Config::load().glass);
+    glass::set_live(transparent);
+    if transparent && pick.is_empty() {
+        pick = "glow".into();
+    }
     let first = if pick == "glow" { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
     let run = |r: eframe::Renderer| {
         eframe::run_native(
             "Mundo",
-            options(r, is_shot),
+            options(r, is_shot, transparent),
             Box::new(|cc| Ok(Box::new(Mundo(app::App::new(cc, shot.lock().unwrap().take()))))),
         )
     };

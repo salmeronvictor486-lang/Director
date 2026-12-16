@@ -41,6 +41,10 @@ pub struct Config {
     pub grid_size: f32,
     pub sidebar: bool,
     pub preview: bool,
+    /// Efecto cristal: off, cristal, mica o transparente.
+    pub glass: String,
+    /// Opacidad del fondo en modo cristal (0–1).
+    pub glass_alpha: f32,
     pub dual: bool,
     pub side_w: f32,
     pub prev_w: f32,
@@ -70,6 +74,8 @@ impl Default for Config {
             grid_size: 112.0,
             sidebar: true,
             preview: true,
+            glass: "off".into(),
+            glass_alpha: 0.55,
             dual: false,
             side_w: 232.0,
             prev_w: 320.0,

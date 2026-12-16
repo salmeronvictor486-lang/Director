@@ -78,9 +78,30 @@ fn lum(c: Color32) -> f32 {
     0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
 }
 
+/// Mezcla dos colores. También mezcla la transparencia, para que el modo cristal siga siendo cristal.
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
-    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
+    if a.is_opaque() && b.is_opaque() {
+        return Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()));
+    }
+    let (a, b) = (a.to_srgba_unmultiplied(), b.to_srgba_unmultiplied());
+    Color32::from_rgba_unmultiplied(l(a[0], b[0]), l(a[1], b[1]), l(a[2], b[2]), l(a[3], b[3]))
+}
+
+fn alpha(c: Color32, a: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// Vuelve translúcidos los fondos del tema. `a` es la opacidad del fondo principal (0–1).
+pub fn glassify(t: &mut Theme, a: f32) {
+    t.bg = alpha(t.bg, a);
+    // barras laterales algo más transparentes: dan profundidad, como capas de cristal
+    t.bg2 = alpha(t.bg2, a * 0.82);
+    t.bg3 = alpha(t.bg3, 0.25 + a * 0.6);
+    // bordes con brillo, el «filo» del cristal
+    t.line = alpha(Color32::WHITE, if t.dark { 0.10 } else { 0.55 });
+    // detrás puede haber cualquier cosa: el texto secundario necesita más contraste
+    t.fg2 = mix(t.fg2, t.fg, if t.dark { 0.25 } else { 0.45 });
 }
 
 /// Paleta ya resuelta (tema + acento elegido) que usa toda la interfaz.
@@ -96,10 +117,20 @@ pub struct Pal {
     pub radius: u8,
     pub row_h: f32,
     pub font: f32,
+    /// Fondo de lo que flota (ventanas, menús, paleta): casi opaco también en modo cristal.
+    pub over: Color32,
+    pub glass: bool,
 }
 
 impl Pal {
-    pub fn new(t: Theme, accent: Option<Color32>, radius: u8, density: &str, font: f32) -> Self {
+    pub fn new(mut t: Theme, accent: Option<Color32>, radius: u8, density: &str, font: f32, glass: Option<f32>) -> Self {
+        let over = match glass {
+            Some(_) => alpha(t.bg2, 0.94),
+            None => t.bg2,
+        };
+        if let Some(a) = glass {
+            glassify(&mut t, a);
+        }
         let accent = accent.unwrap_or(t.accent);
         let on_accent = if lum(accent) > 0.45 { hex(0x111111) } else { Color32::WHITE };
         let sel = mix(t.bg, accent, if t.dark { 0.22 } else { 0.16 });
@@ -111,7 +142,7 @@ impl Pal {
             "amplia" => 32.0,
             _ => 27.0,
         };
-        Pal { t, accent, on_accent, sel, sel_line, hover, file, radius, row_h: base + (font - 13.0), font }
+        Pal { t, accent, on_accent, sel, sel_line, hover, file, radius, row_h: base + (font - 13.0), font, over, glass: glass.is_some() }
     }
     pub fn r(&self) -> CornerRadius {
         CornerRadius::same(self.radius)
@@ -165,7 +196,7 @@ pub fn apply(ctx: &egui::Context, p: &Pal) {
     let t = p.t;
     let mut v = if t.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = t.bg;
-    v.window_fill = t.bg2;
+    v.window_fill = p.over;
     v.extreme_bg_color = if t.dark { mix(t.bg, Color32::BLACK, 0.25) } else { Color32::WHITE };
     v.faint_bg_color = t.bg2;
     v.window_stroke = Stroke::new(1.0, t.line);

@@ -202,6 +202,10 @@ pub fn draw(app: &mut App, ui: &mut Ui) {
     }
     egui::CentralPanel::no_frame().show(ui, |ui| {
         let full = ui.available_rect_before_wrap();
+        if pal.glass {
+            // con la ventana transparente no hay color de fondo: lo pinta el propio panel
+            ui.painter().rect_filled(full, 0.0, pal.t.bg);
+        }
         let n = app.panes.len();
         let w = (full.width() - (n as f32 - 1.0)) / n as f32;
         for p in 0..n {

@@ -727,6 +727,8 @@ pub struct App {
     pub cfg_dirty: Option<Instant>,
     pub shot: Option<crate::Shot>,
     pub frame_no: u64,
+    /// Hay que volver a aplicar el fondo del sistema (modo cristal).
+    pub backdrop_dirty: bool,
 }
 
 impl App {
@@ -781,6 +783,7 @@ impl App {
             cfg_dirty: None,
             shot,
             frame_no: 0,
+            backdrop_dirty: true,
             cfg,
         };
         app.drives = fsops::drives();
@@ -867,6 +870,7 @@ impl App {
     pub fn restyle(&mut self) {
         self.pal = make_pal(&self.cfg);
         theme::apply(&self.ctx, &self.pal);
+        self.backdrop_dirty = true;
         self.save_cfg_soon();
     }
 
@@ -2114,5 +2118,6 @@ fn hash(p: &Path) -> u64 {
 
 pub fn make_pal(cfg: &Config) -> Pal {
     let t = theme::theme_by_id(&cfg.theme);
-    Pal::new(t, theme::parse_hex(&cfg.accent), cfg.radius, &cfg.density, cfg.font_size)
+    let glass = (crate::glass::live() && crate::glass::wanted(&cfg.glass)).then_some(cfg.glass_alpha);
+    Pal::new(t, theme::parse_hex(&cfg.accent), cfg.radius, &cfg.density, cfg.font_size, glass)
 }

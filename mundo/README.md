@@ -33,6 +33,7 @@ mundo/
 │     │                    vistas de detalles, mosaico y cuadrícula, atajos
 │     ├─ ui2.rs            inicio, vista previa, vista rápida, paleta,
 │     │                    ajustes, confirmaciones y avisos
+│     ├─ glass.rs          modo cristal: ventana transparente y Acrílico o Mica
 │     ├─ fsops.rs          operaciones de disco: listar, buscar, copiar,
 │     │                    mover, Papelera, ZIP, unidades (con pruebas)
 │     ├─ thumbs.rs         miniaturas en hilos con caché de texturas
@@ -81,7 +82,7 @@ node build.mjs
 | Variable | Para qué sirve |
 |---|---|
 | `MUNDO_CONFIG_DIR` | Carpeta de ajustes. Por defecto `%APPDATA%\Mundo` (Windows) o `~/.config/Mundo`. |
-| `MUNDO_RENDERER=glow` | Fuerza OpenGL. Por defecto usa wgpu y, si falla, cae a OpenGL solo. |
+| `MUNDO_RENDERER=glow` | Fuerza OpenGL. Por defecto usa wgpu y, si falla, cae a OpenGL solo. Con el modo cristal activo siempre usa OpenGL, porque en Windows es el que permite ventanas transparentes. |
 | `MUNDO_SIZE=1440x900` | Tamaño inicial de la ventana. |
 | `MUNDO_ZOOM=2` | Escala de la interfaz (útil para capturas nítidas). |
 | `MUNDO_DEBUG=1` | Muestra en la consola el tiempo hasta la primera imagen y el de cada listado. |
@@ -115,4 +116,5 @@ git push origin v1.0.0
 - El menú contextual de Windows con extensiones de otros programas no está integrado.
 - Al cortar con <kbd>Ctrl</kbd> + <kbd>X</kbd> y pegar en el Explorador de Windows, el Explorador copia en vez de mover.
 - No hay miniaturas de vídeo ni de PDF.
+- Modo cristal: activarlo por primera vez requiere reiniciar Mundo. En Windows 10 el Acrílico puede ir a tirones al arrastrar la ventana (es un fallo conocido de la API de Windows). En Linux el desenfoque depende del compositor.
 - El ejecutable no está firmado: SmartScreen avisa la primera vez.

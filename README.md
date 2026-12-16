@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>Pestañas</b> · <b>Panel doble</b> · <b>Vista rápida</b> · <b>Paleta de comandos</b> · <b>Deshacer de verdad</b> · <b>ZIP</b> · <b>Papelera de Windows</b> · <b>8 temas</b>
+  <b>Pestañas</b> · <b>Panel doble</b> · <b>Vista rápida</b> · <b>Paleta de comandos</b> · <b>Deshacer de verdad</b> · <b>Modo cristal</b> · <b>ZIP</b> · <b>Papelera de Windows</b> · <b>8 temas</b>
 </p>
 
 <br>
@@ -34,6 +34,7 @@ El Explorador de Windows apenas ha cambiado en veinte años. Mundo recoge lo que
 - **Todo con el teclado.** <kbd>Ctrl</kbd> + <kbd>K</kbd> abre una paleta que busca carpetas, acciones y temas con búsqueda difusa.
 - **Nada se pierde.** Deshacer y rehacer (<kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd>) para renombrar, mover, copiar, crear y enviar a la papelera.
 - **Tuya.** 8 temas, cualquier color de acento, densidad, tamaño de letra, esquinas y tamaño de la cuadrícula. Los cambios se ven en directo.
+- **De cristal, si quieres.** Ventana translúcida con el desenfoque Acrílico o Mica de Windows 11 detrás y la opacidad que elijas.
 - **Portable.** Un único `Mundo.exe`: sin instalador, sin permisos de administrador y sin dependencias.
 
 ## ✦ Funciones
@@ -118,6 +119,28 @@ Pestañas, paneles, tamaño de la ventana, favoritos y carpetas recientes se gua
 </tr>
 </table>
 
+## ✦ Modo cristal
+
+Ajustes → **Efecto cristal**. La ventana se vuelve translúcida y Windows desenfoca lo que hay detrás, como un panel de vidrio esmerilado. Funciona con los 8 temas y la opacidad se ajusta del 10 % al 95 %.
+
+<table>
+<tr>
+<td width="50%"><img src="mundo/brand/screens/glass.jpg" alt="Modo cristal con el tema Grafito"></td>
+<td width="50%"><img src="mundo/brand/screens/glass-light.jpg" alt="Modo cristal con el tema Nieve"></td>
+</tr>
+</table>
+
+| Modo | Qué hace | Dónde |
+|---|---|---|
+| **Cristal** | Desenfoca lo que hay detrás (Acrílico) | Windows 11 y Windows 10 |
+| **Mica** | Toma el tono del fondo de escritorio | Windows 11 |
+| **Transparente** | Solo transparencia, sin desenfoque | Windows, y Linux con compositor |
+
+<sub>Capturas compuestas sobre un fondo de ejemplo para mostrar el efecto; en tu equipo el desenfoque lo dibuja Windows.</sub>
+
+> [!NOTE]
+> La primera vez que lo activas, Mundo pide reiniciarse (la ventana transparente se crea al arrancar). Después, cambiar de modo o de opacidad es al instante. No es el *Liquid Glass* de Apple: Windows no deja refractar ni deformar el fondo, solo desenfocarlo.
+
 ## ✦ Mundo frente al Explorador de Windows
 
 | | Mundo | Explorador de Windows |
@@ -129,6 +152,7 @@ Pestañas, paneles, tamaño de la ventana, favoritos y carpetas recientes se gua
 | Deshacer y rehacer de mover, copiar, crear, renombrar y borrar | ✅ | Parcial |
 | Entrar en ZIP, extraer y comprimir | ✅ | ✅ |
 | Temas, color de acento y densidad | ✅ | — |
+| Ventana de cristal translúcida con opacidad ajustable | ✅ | — |
 | Portable, sin instalar | ✅ | — |
 | Menú contextual de otros programas (extensiones del shell) | — | ✅ |
 | Arrastrar archivos desde la app a otros programas | — | ✅ |
