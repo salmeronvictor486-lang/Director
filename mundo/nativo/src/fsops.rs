@@ -51,14 +51,21 @@ fn parts(p: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Forma absoluta y sin enlaces cuando se puede (también si el último tramo aún no existe).
+/// Forma absoluta y sin enlaces: resuelve la parte que existe y le añade la que aún no.
 fn resolved(p: &Path) -> PathBuf {
-    if let Ok(c) = p.canonicalize() {
-        return c;
-    }
-    match (p.parent(), p.file_name()) {
-        (Some(dir), Some(name)) => dir.canonicalize().map(|d| d.join(name)).unwrap_or_else(|_| p.to_path_buf()),
-        _ => p.to_path_buf(),
+    let mut rest = Vec::new();
+    let mut cur = p;
+    loop {
+        if let Ok(c) = cur.canonicalize() {
+            return rest.iter().rev().fold(c, |acc: PathBuf, n: &&std::ffi::OsStr| acc.join(n));
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(dir), Some(name)) => {
+                rest.push(name);
+                cur = dir;
+            }
+            _ => return p.to_path_buf(),
+        }
     }
 }
 
