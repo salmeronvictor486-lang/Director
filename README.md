@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="100 % Rust" src="https://img.shields.io/badge/100%20%25-Rust-b7410e?style=flat-square&logo=rust&logoColor=white">
   <img alt="egui" src="https://img.shields.io/badge/UI-egui%20(GPU)-5a8dee?style=flat-square">
-  <img alt="Portable" src="https://img.shields.io/badge/portable-un%20solo%20.exe-3fb37f?style=flat-square">
+  <img alt="Instalador o portable" src="https://img.shields.io/badge/instalador-o%20portable-3fb37f?style=flat-square">
   <img alt="Idioma" src="https://img.shields.io/badge/idioma-espa%C3%B1ol-ff7a45?style=flat-square">
   <a href="../../actions"><img alt="Compilación" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white"></a>
 </p>
@@ -35,7 +35,7 @@ El Explorador de Windows apenas ha cambiado en veinte años. Mundo recoge lo que
 - **Nada se pierde.** Deshacer y rehacer (<kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd>) para renombrar, mover, copiar, crear y enviar a la papelera.
 - **Tuya.** 8 temas, cualquier color de acento, densidad, tamaño de letra, esquinas y tamaño de la cuadrícula. Los cambios se ven en directo.
 - **De cristal, si quieres.** Ventana translúcida con el desenfoque Acrílico o Mica de Windows 11 detrás y la opacidad que elijas.
-- **Portable.** Un único `Mundo.exe`: sin instalador, sin permisos de administrador y sin dependencias.
+- **Se instala en segundos.** Instalador sin permisos de administrador, con acceso en el menú Inicio y «Abrir en Mundo» en el clic derecho. También hay versión portable.
 
 ## ✦ Funciones
 
@@ -153,7 +153,8 @@ Ajustes → **Efecto cristal**. La ventana se vuelve translúcida y Windows dese
 | Entrar en ZIP, extraer y comprimir | ✅ | ✅ |
 | Temas, color de acento y densidad | ✅ | — |
 | Ventana de cristal translúcida con opacidad ajustable | ✅ | — |
-| Portable, sin instalar | ✅ | — |
+| «Abrir en Mundo» en el clic derecho de carpetas y unidades | ✅ | — |
+| Versión portable, sin instalar | ✅ | — |
 | Menú contextual de otros programas (extensiones del shell) | — | ✅ |
 | Arrastrar archivos desde la app a otros programas | — | ✅ |
 | Estado de OneDrive y equipos de la red local | — | ✅ |
@@ -173,11 +174,13 @@ Ajustes → **Efecto cristal**. La ventana se vuelve translúcida y Windows dese
 
 ## ✦ Instalación
 
-1. Ve a **[Releases](../../releases/latest)** y descarga `Mundo.exe` (o `Mundo-portable.zip`).
-2. Ponlo donde quieras y ábrelo. No se instala nada y no pide permisos de administrador.
-3. Windows SmartScreen puede avisar porque el ejecutable aún no está firmado: pulsa **Más información → Ejecutar de todas formas**.
+1. Ve a **[Releases](../../releases/latest)** y descarga **`Mundo-Setup.exe`**.
+2. Ábrelo y sigue el asistente. Se instala solo para tu usuario, sin permisos de administrador, y al acabar puedes borrar el instalador.
+3. Busca **Mundo** en el menú Inicio. Si lo marcaste, también tienes acceso en el escritorio y «Abrir en Mundo» al hacer clic derecho en una carpeta o unidad.
 
-Los ajustes se guardan en `%APPDATA%\Mundo`.
+Windows SmartScreen puede avisar porque el instalador aún no está firmado: pulsa **Más información → Ejecutar de todas formas**. Para desinstalarlo, ve a **Configuración → Aplicaciones → Aplicaciones instaladas → Mundo**.
+
+¿Sin instalar? Descarga `Mundo-portable.zip`, descomprímelo y abre `Mundo.exe`. Los ajustes se guardan en `%APPDATA%\Mundo` en los dos casos.
 
 > [!TIP]
 > ¿Prefieres no descargar nada? Abre [`mundo/index.html`](mundo/index.html) en Chrome o Edge: es la versión web en un solo archivo, con algunos extras como etiquetas de color, estante, renombrado masivo y análisis de espacio.
@@ -227,7 +230,7 @@ cd mundo/nativo
 cargo run --release
 ```
 
-El ejecutable queda en `mundo/nativo/target/release/Mundo.exe`. Cada push a `mundo/nativo/` lo compila y lo prueba GitHub Actions en Windows, y una etiqueta `v*` publica una release con `Mundo.exe` y `Mundo-portable.zip`.
+El ejecutable queda en `mundo/nativo/target/release/Mundo.exe`. Cada push a `mundo/nativo/` lo compila y lo prueba GitHub Actions en Windows, y una etiqueta `v*` publica una release con el instalador `Mundo-Setup.exe` y `Mundo-portable.zip`.
 
 ## ✦ Cómo está hecho
 
@@ -261,6 +264,7 @@ Más detalles en la [guía técnica](mundo/README.md).
 - [ ] Etiquetas de color, estante y renombrado masivo (ya están en la versión web)
 - [ ] Índice de nombres para buscar en todo el disco al instante
 - [ ] Explorar 7z, RAR y TAR
+- [x] Instalador con menú Inicio, desinstalador y «Abrir en Mundo»
 - [ ] Ejecutable firmado y actualizaciones automáticas
 
 <br>

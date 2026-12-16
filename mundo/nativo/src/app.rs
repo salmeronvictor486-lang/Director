@@ -793,7 +793,9 @@ impl App {
         // sesión anterior o la carpeta indicada al arrancar
         let start: Vec<Loc> = std::env::args_os()
             .skip(1)
-            .map(PathBuf::from)
+            // «"C:\"» desde el menú contextual llega como «C:"»: se limpia la comilla
+            .map(|a| PathBuf::from(a.to_string_lossy().trim_matches('"').to_string()))
+            .map(|p| if p.as_os_str().len() == 2 && p.to_string_lossy().ends_with(':') { p.join("\\") } else { p })
             .filter(|p| p.is_dir())
             .map(Loc::Dir)
             .collect();

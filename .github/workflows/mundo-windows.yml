@@ -45,13 +45,26 @@ jobs:
           if ($txt -match '(?i)vcruntime\d+\.dll|msvcp\d+\.dll') { throw "Mundo.exe depende de $($Matches[0])" }
           Copy-Item target/release/Mundo.exe dist/Mundo.exe
           Compress-Archive -Path dist/Mundo.exe -DestinationPath dist/Mundo-portable.zip
+
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DAppVersion=$version" installer\mundo.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
           Get-Item dist/* | Format-Table Name, Length
 
       - name: Subir ejecutable
         uses: actions/upload-artifact@v4
         with:
           name: Mundo-Windows
-          path: mundo/nativo/dist/Mundo.exe
+          path: |
+            mundo/nativo/dist/Mundo-Setup.exe
+            mundo/nativo/dist/Mundo.exe
           if-no-files-found: error
 
       - name: Publicar release
@@ -60,5 +73,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            mundo/nativo/dist/Mundo.exe
+            mundo/nativo/dist/Mundo-Setup.exe
             mundo/nativo/dist/Mundo-portable.zip

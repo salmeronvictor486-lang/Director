@@ -7,7 +7,7 @@ El README principal del repositorio presenta la app. Aquí está lo necesario pa
 | | Nativa (`nativo/`) | Web (`index.html`) |
 |---|---|---|
 | Lenguaje | Rust (egui + eframe) | HTML, CSS y JavaScript sin dependencias |
-| Cómo se abre | `Mundo.exe` portable | Doble clic en `index.html` (Chrome o Edge) |
+| Cómo se abre | Instalador `Mundo-Setup.exe` o `Mundo.exe` portable | Doble clic en `index.html` (Chrome o Edge) |
 | Acceso al disco | Todas las unidades | API File System Access, carpeta a carpeta |
 | Papelera | Papelera de reciclaje de Windows | Propia (`.papelera-mundo`) |
 | ZIP, terminal, «Mostrar en el Explorador» | ✅ | — |
@@ -22,6 +22,8 @@ La versión nativa es la principal. La web se mantiene como demo sin instalar na
 mundo/
 ├─ nativo/                 app de escritorio, 100 % Rust
 │  ├─ Cargo.toml
+│  ├─ installer/         instalador de Windows (Inno Setup): menú Inicio,
+│  │                     desinstalador y «Abrir en Mundo» en el clic derecho
 │  ├─ build.rs             incrusta el icono en el .exe (solo Windows)
 │  ├─ assets/              icono y tipografía Inter (sin glifos de uso privado,
 │  │                       para no tapar los iconos de Phosphor)
@@ -98,7 +100,8 @@ Las capturas de `brand/screens/` se hacen así, con una carpeta de ejemplo y `MU
 1. `cargo test`.
 2. `cargo build --release`.
 3. Sube `Mundo.exe` como artefacto de la ejecución.
-4. Si el push es una etiqueta `v*`, crea una release con `Mundo.exe` y `Mundo-portable.zip`.
+4. Crea el instalador `Mundo-Setup.exe` con [Inno Setup](https://jrsoftware.org/isinfo.php) a partir de `installer/mundo.iss`.
+5. Si el push es una etiqueta `v*`, crea una release con `Mundo-Setup.exe` y `Mundo-portable.zip`.
 
 Para publicar una versión:
 
