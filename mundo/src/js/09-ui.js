@@ -219,7 +219,9 @@ const Sidebar = {
       const items = [];
       if (en.m) items.push({ label: 'Abrir', icon: 'folder', run: () => p.navigate(en.m, en.path) }, { label: 'Abrir en pestaña nueva', icon: 'tab', run: () => p.addTab(en.m, en.path) }, { label: 'Abrir en el otro panel', icon: 'split', run: () => otherPane(p).navigate(en.m, en.path) });
       if (en.fav != null) items.push({ sep: true }, { label: 'Subir', icon: 'up', disabled: en.fav === 0, run: () => { const f = S.favs; [f[en.fav - 1], f[en.fav]] = [f[en.fav], f[en.fav - 1]]; saveMisc(); this.render(); } }, { label: 'Renombrar favorito', icon: 'rename', run: async () => { const v = await promptDlg('Nombre del favorito', S.favs[en.fav].name); if (v) { S.favs[en.fav].name = v; saveMisc(); this.render(); } } }, { label: 'Quitar de favoritos', icon: 'close', danger: true, run: () => { S.favs.splice(en.fav, 1); saveMisc(); this.render(); } });
-      if (en.mount && en.mount.kind !== 'demo') items.push({ sep: true }, { label: 'Quitar de Mundo', icon: 'close', danger: true, run: () => removeMount(en.mount) });
+      if (en.mount && en.mount.kind === 'native' && !en.path.length) items.push({ sep: true }, { label: 'Abrir en el Explorador de Windows', icon: 'open', run: () => nv('open_path', { path: en.mount.base }) }, { label: 'Abrir terminal aquí', icon: 'terminal', run: () => sysTerminal(en.mount.root) });
+      if (en.mount && en.mount.kind === 'systrash') items.push({ sep: true }, { label: 'Vaciar papelera', icon: 'trash', danger: true, run: () => sysEmptyTrash() });
+      if (en.mount && !['demo', 'native', 'systrash'].includes(en.mount.kind)) items.push({ sep: true }, { label: en.mount.kind === 'zip' ? 'Cerrar ZIP' : 'Quitar de Mundo', icon: 'close', danger: true, run: () => removeMount(en.mount) });
       if (en.trash) items.push({ sep: true }, { label: 'Vaciar papelera', icon: 'trash', danger: true, run: () => opEmptyTrash(mountOf(en.m)) });
       if (en.recent) items.push({ sep: true }, { label: 'Borrar recientes', icon: 'close', run: () => { S.recent = []; saveMisc(); this.render(); } });
       if (en.tag) items.push({ label: 'Renombrar etiqueta', icon: 'rename', run: async () => { const v = await promptDlg('Nombre de la etiqueta', S.config.tagNames[en.tag]); if (v) { S.config.tagNames[en.tag] = v; saveConfig(); this.render(); } } });
@@ -255,13 +257,14 @@ const Sidebar = {
       h += `<div class="sec" data-sec="places"><h4>Ubicaciones</h4>`;
       for (const m of S.mounts.values()) {
         const lock = m.kind === 'disk' && !m.granted ? `<em class="lock" title="Pulsa para dar permiso">${ic('key')}</em>` : m.kind === 'import' ? '<em class="badge">memoria</em>' : m.kind === 'demo' ? '<em class="badge">demo</em>' : '';
-        h += row({ m: m.id, path: [], mount: m }, ic(m.icon), m.name, lock);
+        const use = m.total ? `<i class="usage${m.free / m.total < .1 ? ' low' : ''}" title="${esc(fmtSize(m.free))} libres de ${esc(fmtSize(m.total))}"><b style="width:${(100 - m.free / m.total * 100).toFixed(1)}%"></b></i>` : '';
+        h += row({ m: m.id, path: [], mount: m }, ic(m.icon), m.name, lock + use);
       }
-      h += `<button class="si add" data-a="openFolder">${ic('plus')}<span>${HAS_FSA ? 'Abrir carpeta del equipo' : 'Importar carpeta'}</span></button></div>`;
+      h += NATIVE ? `<button class="si add" data-a="goPath">${ic('link')}<span>Ir a una ruta…</span></button></div>` : `<button class="si add" data-a="openFolder">${ic('plus')}<span>${HAS_FSA ? 'Abrir carpeta del equipo' : 'Importar carpeta'}</span></button></div>`;
     }
     if (c.favs) {
       h += `<div class="sec" data-sec="favs"><h4>Favoritos <button class="btn xs" data-a="addFav" title="Añadir la carpeta actual (Ctrl+Shift+D)">${ic('plus')}</button></h4>`;
-      (S.favs || []).forEach((f, i) => { if (mountOf(f.m)) h += row({ m: f.m, path: f.path, fav: i }, ic('star', 'fav'), f.name || f.path.at(-1) || mountOf(f.m).name); });
+      (S.favs || []).forEach((f, i) => { if (mountOf(f.m)) h += row({ m: f.m, path: f.path, fav: i }, f.icon ? ic(f.icon) : ic('star', 'fav'), f.name || f.path.at(-1) || mountOf(f.m).name); });
       if (!(S.favs || []).length) h += `<p class="hint">Arrastra carpetas aquí</p>`;
       h += `</div>`;
     }
@@ -276,7 +279,7 @@ const Sidebar = {
       for (const [t, col] of Object.entries(TAG_COLORS)) { E.push({ tag: t }); h += `<div class="si tagi" data-e="${E.length - 1}" title="${esc(S.config.tagNames[t])}"><i class="dot" style="background:${col}"></i><span>${esc(S.config.tagNames[t])}</span>${counts[t] ? `<em>${counts[t]}</em>` : ''}</div>`; }
       h += `</div></div>`;
     }
-    if (p && p.tab && mountOf(p.tab.m)) h += `<div class="sec"><h4>Esta ubicación</h4>${row({ m: p.tab.m, path: [TRASH], trash: true }, ic('trash'), 'Papelera')}</div>`;
+    if (p && p.tab && mountOf(p.tab.m) && !['native', 'systrash', 'zip'].includes(mountOf(p.tab.m).kind)) h += `<div class="sec"><h4>Esta ubicación</h4>${row({ m: p.tab.m, path: [TRASH], trash: true }, ic('trash'), 'Papelera')}</div>`;
     h += `<div class="side-foot"><button class="si" data-a="space">${ic('pie')}<span>Analizar espacio</span></button><button class="si" data-a="settings">${ic('settings')}<span>Ajustes</span></button></div>`;
     this.el.innerHTML = h;
   },
@@ -358,7 +361,7 @@ const Status = {
     else if (this.hintTxt) mid = `<span class="hint">${esc(this.hintTxt)}</span>`;
     else if (S.clip) mid = `<span class="hint">${S.clip.mode === 'cut' ? 'Cortados' : 'Copiados'}: ${S.clip.items.length} · Ctrl+V para pegar</span>`;
     const m = mountOf(t.m);
-    const kind = m ? ({ demo: 'Demo en memoria', disk: 'Disco del equipo', import: 'Copia en memoria' })[m.kind] : '';
+    const kind = m ? ({ demo: 'Demo en memoria', disk: 'Disco del equipo', import: 'Copia en memoria', native: 'Disco', systrash: 'Papelera del sistema', zip: 'ZIP · solo lectura' })[m.kind] : '';
     const right = `${t.view === 'grid' ? `<input type="range" class="zoom" min="48" max="320" step="4" value="${S.config.gridSize}" title="Tamaño de iconos (Ctrl+rueda)">` : ''}
       <button class="sbtn" data-a="undo" ${S.undo.length ? '' : 'disabled'} title="Deshacer${S.undo.length ? ': ' + esc(S.undo.at(-1).label) : ''} (Ctrl+Z)">${ic('undo')}</button>
       <button class="sbtn" data-a="redo" ${S.redo.length ? '' : 'disabled'} title="Rehacer (Ctrl+Y)">${ic('redo')}</button>

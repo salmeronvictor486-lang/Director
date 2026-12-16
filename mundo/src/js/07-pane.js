@@ -109,7 +109,7 @@ class Pane {
     if (t.dir) addRecent(m.id, t.path);
     this.rebuild(true);
     this.sc.scrollTop = t.scrollTop || 0;
-    saveSession();
+    saveSession(); Watch.sync();
   }
   async refresh() {
     const t = this.tab;
@@ -130,6 +130,7 @@ class Pane {
     const needsMeta = filterNeedsMeta(q), queue = [root];
     let last = performance.now();
     while (queue.length && !s.token.cancel) {
+      if (!queue[0].children && queue[0].mount.backend.listMany) await preloadDirs(queue.slice(0, 256));
       const d = queue.shift(); let kids;
       try { kids = await ensureChildren(d, false, false); } catch { continue; }
       if (needsMeta && d.mount.backend.needsMeta) await Promise.all(kids.filter(k => k.kind === 'file').map(metaOf));
@@ -137,7 +138,7 @@ class Pane {
         if (k.isTrash || (!S.config.showHidden && k.hidden)) continue;
         s.scanned++;
         if (pred(k)) { s.results.push(k); if (s.results.length >= 50000) { queue.length = 0; break; } }
-        if (k.kind === 'dir') queue.push(k);
+        if (k.kind === 'dir' && !k.link) queue.push(k);
       }
       if (performance.now() - last > 150) { last = performance.now(); if (t.search === s) this.rebuild(); await sleep(0); }
     }
@@ -711,13 +712,14 @@ class Pane {
   editPath() {
     const t = this.tab; if (this.editingPath) return;
     this.editingPath = true;
-    const m = mountOf(t.m);
-    this.crumbs.innerHTML = `<input class="pathin" spellcheck="false" value="${esc('/' + t.path.join('/'))}" title="Ruta dentro de «${esc(m ? m.name : '')}»">`;
+    const m = mountOf(t.m), nat = m && m.kind === 'native';
+    this.crumbs.innerHTML = `<input class="pathin" spellcheck="false" value="${esc(nat ? absOf(m, t.path) : '/' + t.path.join('/'))}" title="${nat ? 'Escribe cualquier ruta: C:\\…, \\\\servidor\\recurso, ~' : `Ruta dentro de «${esc(m ? m.name : '')}»`}">`;
     const inp = $('input', this.crumbs); inp.focus(); inp.select();
     const done = async go => {
       if (!this.editingPath) return; this.editingPath = false;
       if (go) {
         const parts = splitPath(inp.value);
+        if (NATIVE && (isAbsPath(inp.value.trim()) || inp.value.trim().startsWith('~') || /%[a-z]+%/i.test(inp.value))) { try { await goToPath(inp.value, this); } catch (err) { toast(err.message || String(err), { type: 'error' }); } this.renderCrumbs(); return; }
         try { const n = await resolve(m, parts); if (n.kind === 'dir') this.navigate(m.id, n.path); else this.navigate(m.id, n.parent.path, { select: n.key }); }
         catch (err) { toast(err.message, { type: 'error' }); }
       }
@@ -841,6 +843,7 @@ function zoomGrid(d) {
 /* ---------- Sesión ---------- */
 const saveSession = debounce(() => {
   if (!S.panes.length) return;
+  Watch.sync();
   store.set('session', {
     active: S.active,
     panes: S.panes.map(p => ({ cur: p.cur, tabs: p.tabs.map(t => ({ m: t.m, path: t.path, view: t.view, sort: t.sort, group: t.group })) })),

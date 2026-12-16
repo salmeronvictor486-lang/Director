@@ -36,7 +36,13 @@ const ACTIONS = {
   delPerm: { label: 'Eliminar definitivamente', icon: 'trash', group: 'Editar', run: c => opDelete(sel(c), true) },
   restore: { label: 'Restaurar de la papelera', icon: 'restore', group: 'Editar', when: () => { const d = P().dir; return d && d.inTrash(); }, run: c => opRestore(sel(c)) },
   emptyTrash: { label: 'Vaciar papelera', icon: 'trash', group: 'Editar', run: c => { const m = mountOf(P(c).tab.m); if (m) opEmptyTrash(m); } },
-  openTrash: { label: 'Abrir papelera', icon: 'trash', group: 'Navegar', run: c => { const p = P(c); p.navigate(p.tab.m, [TRASH]); } },
+  openTrash: { label: 'Abrir papelera', icon: 'trash', group: 'Navegar', run: c => { const p = P(c), m = mountOf(p.tab.m); if (NATIVE && (!m || ['native', 'systrash', 'zip'].includes(m.kind))) p.navigate('papelera', []); else p.navigate(p.tab.m, [TRASH]); } },
+  goPath: { label: 'Ir a una ruta…', icon: 'link', group: 'Navegar', when: () => NATIVE, run: async c => { const v = await promptDlg('Ir a una ruta', KNOWN.home || '', 'Admite C:\\…, rutas de red \\\\servidor\\recurso y ~ para tu carpeta personal'); if (v) goToPath(v, P(c)).catch(e => toast(e.message || String(e), { type: 'error' })); } },
+  openExternal: { label: 'Abrir con su programa', icon: 'open', group: 'Archivo', when: () => NATIVE, run: c => sel(c).filter(n => n.mount.kind === 'native').slice(0, 20).forEach(sysOpen) },
+  reveal: { label: 'Mostrar en el Explorador de Windows', icon: 'folder', group: 'Archivo', when: () => NATIVE, run: c => { const n = sel(c)[0] || P(c).dir; if (n && n.mount.kind === 'native') sysReveal(n); } },
+  terminal: { label: 'Abrir terminal aquí', icon: 'terminal', group: 'Archivo', when: () => NATIVE, run: c => { const d = P(c).dir; if (d && d.mount.kind === 'native') sysTerminal(d); } },
+  compress: { label: 'Comprimir en ZIP', icon: 'zip', group: 'Archivo', when: () => NATIVE, run: c => opCompress(sel(c)) },
+  extract: { label: 'Extraer ZIP aquí', icon: 'extract', group: 'Archivo', when: () => NATIVE, run: c => sel(c).filter(n => n.ext === 'zip' && n.mount.kind === 'native').forEach(opExtract) },
   undo: { label: 'Deshacer', icon: 'undo', group: 'Editar', run: () => undo() },
   redo: { label: 'Rehacer', icon: 'redo', group: 'Editar', run: () => redo() },
   newFolder: { label: 'Nueva carpeta', icon: 'folderPlus', group: 'Crear', top: true, run: c => newFolderIn(P(c)) },
@@ -137,12 +143,13 @@ async function grantMount(m) {
   } else toast('Permiso denegado', { type: 'error' });
 }
 async function removeMount(m) {
-  if (!await confirmDlg('Quitar de Mundo', `«${m.name}» dejará de aparecer en Mundo. No se borra nada del disco.`, 'Quitar')) return;
+  if (m.kind !== 'zip' && !await confirmDlg('Quitar de Mundo', `«${m.name}» dejará de aparecer en Mundo. No se borra nada del disco.`, 'Quitar')) return;
+  const back = m.kind === 'zip' && m.src && locate(m.src);
   S.mounts.delete(m.id);
   try { await idb.del(m.id); } catch { }
   for (const p of S.panes) {
     p.tabs = p.tabs.filter(t => t.m !== m.id);
-    if (!p.tabs.length) p.tabs.push(newTab('demo', []));
+    if (!p.tabs.length) p.tabs.push(back ? newTab(back.m.id, back.path.slice(0, -1)) : newTab(S.mounts.has('demo') ? 'demo' : S.mounts.keys().next().value, []));
     p.cur = clamp(p.cur, 0, p.tabs.length - 1); p.switchTab(p.cur, true);
   }
   S.favs = (S.favs || []).filter(f => f.m !== m.id); S.recent = S.recent.filter(r => r.m !== m.id); saveMisc();

@@ -1,0 +1,9 @@
+{
+  "name": "mundo-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mundo · versión web (un solo archivo HTML)",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

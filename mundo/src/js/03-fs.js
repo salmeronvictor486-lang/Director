@@ -18,10 +18,10 @@ class Node {
   get sk() { return this._sk ??= this.ln.replace(/\d+/g, d => d.length > 15 ? d : d.padStart(15, '0')); }
   get path() { const p = []; let n = this; while (n.parent) { p.unshift(n.name); n = n.parent; } return p; }
   get pathStr() { return '/' + this.path.join('/'); }
-  get hidden() { return this.name[0] === '.'; }
+  get hidden() { return this.hid || this.name[0] === '.'; }
   get isTrash() { return this.name === TRASH && this.parent && !this.parent.parent; }
   get title() { return this.parent ? this.name : this.mount.name; }
-  inTrash() { let n = this; while (n.parent) { if (n.isTrash) return true; n = n.parent; } return false; }
+  inTrash() { if (this.mount.kind === 'systrash') return !!this.parent; let n = this; while (n.parent) { if (n.isTrash) return true; n = n.parent; } return false; }
 }
 
 /* ---------- Motor en memoria (demo e importadas) ---------- */
@@ -137,30 +137,44 @@ const flushDirty = throttleRAF(() => {
 });
 function markDirty(dir) { dirtyDirs.add(dir); flushDirty(); }
 
+/* Vuelca un listado en el árbol reutilizando los nodos que ya existían */
+function applyEntries(dir, entries, force) {
+  const old = new Map();
+  if (dir.children) for (const c of dir.children) old.set(c.kind + '|' + c.name, c);
+  const kids = new Array(entries.length), noMeta = !dir.mount.backend.needsMeta;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    let n = old.get(e.kind + '|' + e.name);
+    if (n) { n.handle = e.handle; if (force) n.metaOk = false; }
+    else n = new Node(dir.mount, dir, e.name, e.kind, e.handle);
+    if (e.size != null) n.size = e.size;
+    if (e.mtime != null) n.mtime = e.mtime;
+    if (e.hid) n.hid = true;
+    if (e.link) n.link = true;
+    if (noMeta) n.metaOk = true;
+    kids[i] = n;
+  }
+  dir.children = kids; dir.loading = null; dir.listedAt = Date.now();
+  return kids;
+}
 async function ensureChildren(dir, force = false, meta = true) {
   if (dir.children && !force) return dir.children;
   if (dir.loading && !force) return dir.loading;
   const p = (async () => {
-    const entries = await dir.mount.backend.list(dir);
-    const old = new Map();
-    if (dir.children) for (const c of dir.children) old.set(c.kind + '|' + c.name, c);
-    const kids = new Array(entries.length);
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      let n = old.get(e.kind + '|' + e.name);
-      if (n) { n.handle = e.handle; if (force) n.metaOk = false; }
-      else n = new Node(dir.mount, dir, e.name, e.kind, e.handle);
-      if (e.size != null) n.size = e.size;
-      if (e.mtime != null) n.mtime = e.mtime;
-      if (!dir.mount.backend.needsMeta) n.metaOk = true;
-      kids[i] = n;
-    }
-    dir.children = kids; dir.loading = null; dir.listedAt = Date.now();
+    const kids = applyEntries(dir, await dir.mount.backend.list(dir), force);
     if (meta && dir.mount.backend.needsMeta) loadMeta(dir.children, dir);
     return kids;
   })();
   dir.loading = p;
   try { return await p; } catch (e) { dir.loading = null; throw e; }
+}
+/* Precarga varias carpetas de golpe si el motor lo permite (nativo: en paralelo) */
+async function preloadDirs(dirs) {
+  const be = dirs.length && dirs[0].mount.backend;
+  if (!be || !be.listMany) return;
+  const need = dirs.filter(d => !d.children && !d.loading);
+  if (!need.length) return;
+  try { const r = await be.listMany(need); need.forEach((d, i) => { if (r[i] && !d.children) applyEntries(d, r[i]); }); } catch { }
 }
 
 /* Metadatos (tamaño/fecha) en segundo plano, por lotes: la interfaz nunca espera al disco */
@@ -195,22 +209,26 @@ const splitPath = s => s.split(/[\\/]+/).filter(Boolean);
 function mountOf(id) { return S.mounts.get(id); }
 function isAncestor(a, b) { let n = b; while (n) { if (n === a) return true; n = n.parent; } return false; }
 
-/* Tamaño recursivo de carpetas */
+/* Tamaño recursivo de carpetas (en anchura y por lotes: rápido también en discos enteros) */
 async function dirSize(dir, onProgress, token = {}) {
-  let total = 0, files = 0, dirs = 0;
-  const walk = async d => {
-    if (token.cancel) return 0;
-    const kids = await ensureChildren(d, false, false);
-    let s = 0;
-    const fileKids = kids.filter(k => k.kind === 'file');
-    if (d.mount.backend.needsMeta) await Promise.all(fileKids.map(metaOf));
-    for (const k of fileKids) { s += k.size || 0; files++; }
-    for (const k of kids) if (k.kind === 'dir') { dirs++; s += await walk(k); }
+  const order = [], queue = [dir], be = dir.mount.backend, batch = be.listMany ? 256 : 1;
+  let files = 0, dirs = 0, last = performance.now();
+  while (queue.length && !token.cancel) {
+    const chunk = queue.splice(0, batch);
+    await preloadDirs(chunk);
+    for (const d of chunk) {
+      let kids; try { kids = await ensureChildren(d, false, false); } catch { kids = []; }
+      order.push(d);
+      if (be.needsMeta) await Promise.all(kids.filter(k => k.kind === 'file').map(metaOf));
+      for (const k of kids) { if (k.kind === 'dir') { dirs++; if (!k.link) queue.push(k); } else files++; }
+    }
+    if (onProgress && performance.now() - last > 100) { last = performance.now(); onProgress(files, dirs); }
+  }
+  for (let i = order.length - 1; i >= 0; i--) {
+    const d = order[i]; let s = 0;
+    for (const k of d.children || []) s += k.kind === 'dir' ? (k.dsize || 0) : (k.size || 0);
     d.dsize = s;
-    total += 0;
-    if (onProgress) onProgress(files, dirs);
-    return s;
-  };
-  total = await walk(dir);
-  return { total, files, dirs };
+  }
+  if (onProgress) onProgress(files, dirs);
+  return { total: dir.dsize || 0, files, dirs };
 }

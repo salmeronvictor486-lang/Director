@@ -59,7 +59,7 @@ function csvTable(src, ext) {
 }
 async function isTextFile(node, file) {
   if (['code', 'text'].includes(node.cat) || node.ext === 'svg') return true;
-  if (file.size > TEXT_LIMIT * 4) return false;
+  if ((node.size ?? file.size) > TEXT_LIMIT * 4 && !['code', 'text'].includes(node.cat)) return false;
   const head = new Uint8Array(await file.slice(0, 2048).arrayBuffer());
   if (!head.length) return true;
   let bad = 0; for (const b of head) { if (b === 0) return false; if (b < 9 || (b > 13 && b < 32)) bad++; }
@@ -68,10 +68,13 @@ async function isTextFile(node, file) {
 
 /* Renderiza el contenido de un archivo en un contenedor */
 async function renderContent(node, box, { big = false, token, urls } = {}) {
-  const f = await node.mount.backend.file(node);
+  const be = node.mount.backend, e = node.ext;
+  // en la app de escritorio, imágenes, vídeo, audio y PDF se leen directamente del disco (sin cargarlos en memoria)
+  const direct = be.url && (PREVIEW_IMG.has(e) || PREVIEW_VID.has(e) || PREVIEW_AUD.has(e) || e === 'pdf');
+  const f = direct ? { size: node.size || 1, type: mimeOf(node.name) } : await be.file(node, be.url ? TEXT_LIMIT * 4 : 0);
   if (token && token.dead) return;
-  const url = () => { const u = URL.createObjectURL(f.type ? f : new Blob([f], { type: mimeOf(node.name) })); urls.push(u); return u; };
-  const e = node.ext;
+  const url = () => { if (direct) return be.url(node); const u = URL.createObjectURL(f.type ? f : new Blob([f], { type: mimeOf(node.name) })); urls.push(u); return u; };
+  const fullSize = node.size ?? f.size;
   if (PREVIEW_IMG.has(e)) {
     const u = url();
     box.innerHTML = `<div class="pv-img${big ? ' big' : ''}"><img src="${u}" alt=""></div>`;
@@ -84,7 +87,7 @@ async function renderContent(node, box, { big = false, token, urls } = {}) {
   if (await isTextFile(node, f)) {
     let text = await f.slice(0, TEXT_LIMIT).text();
     if (token && token.dead) return;
-    const cut = f.size > TEXT_LIMIT ? `<div class="pv-note">Mostrando los primeros ${fmtSize(TEXT_LIMIT)}</div>` : '';
+    const cut = fullSize > TEXT_LIMIT ? `<div class="pv-note">Mostrando los primeros ${fmtSize(TEXT_LIMIT)}</div>` : '';
     if (e === 'md' || e === 'markdown') { box.innerHTML = markdown(text) + cut; return; }
     if (e === 'csv' || e === 'tsv') { box.innerHTML = csvTable(text, e) + cut; return; }
     if (e === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch { } }
@@ -101,7 +104,7 @@ function metaRows(node) {
     ['Tipo', typeName(node)],
     node.kind === 'file' ? ['Tamaño', node.size != null ? `${fmtSize(node.size)} <span class="dim">(${fmtNum(node.size)} bytes)</span>` : '…'] : ['Tamaño', node.dsize != null ? fmtSize(node.dsize) : `<button class="link" data-pa="calc">Calcular</button>`],
     node.mtime ? ['Modificado', `<span title="${esc(fmtDate(node.mtime, true))}">${esc(fmtDate(node.mtime))}</span>`] : null,
-    ['Ubicación', `<span class="mono sm">${esc(node.mount.name + (node.parent ? node.parent.pathStr : ''))}</span>`],
+    ['Ubicación', `<span class="mono sm">${esc(node.mount.kind === 'systrash' && node.handle ? node.handle.orig : node.mount.kind === 'native' ? (node.parent ? absPath(node.parent) : node.mount.base) : node.mount.name + (node.parent ? node.parent.pathStr : ''))}</span>`],
     ['', '<span data-dim></span>'],
   ].filter(Boolean);
   return rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
@@ -132,6 +135,7 @@ const Preview = {
         case 'ql': QuickLook.open(p, n); break;
         case 'edit': QuickLook.open(p, n, true); break;
         case 'open': openInBrowser(n); break;
+        case 'reveal': if (n.mount.kind === 'native') sysReveal(n); break;
         case 'dl': downloadNode(n); break;
         case 'calc': calcSize(n); break;
         case 'go': p.open(n); break;
@@ -174,7 +178,7 @@ const Preview = {
     const isText = ['code', 'text'].includes(n.cat);
     const head = `<div class="pv-head"><div class="pv-ico">${fileIcon(n, 48)}</div><div class="pv-title"><h2 title="${esc(n.name)}">${esc(n.parent ? n.name : n.mount.name)}</h2><p class="dim">${typeName(n)}</p></div></div>`;
     const acts = n.kind === 'file'
-      ? `<div class="pv-acts"><button class="pill" data-pa="ql">${ic('eye')}Vista rápida</button>${isText ? `<button class="pill" data-pa="edit">${ic('rename')}Editar</button>` : ''}<button class="pill" data-pa="open" title="Abrir con el visor del navegador">${ic('open')}</button><button class="pill" data-pa="dl" title="Descargar una copia">${ic('download')}</button></div>`
+      ? `<div class="pv-acts"><button class="pill" data-pa="ql">${ic('eye')}Vista rápida</button>${isText && !n.mount.readonly ? `<button class="pill" data-pa="edit">${ic('rename')}Editar</button>` : ''}<button class="pill" data-pa="open" title="${NATIVE ? 'Abrir con su programa' : 'Abrir con el visor del navegador'}">${ic('open')}</button>${NATIVE ? `<button class="pill" data-pa="reveal" title="Mostrar en el Explorador de Windows">${ic('folder')}</button>` : `<button class="pill" data-pa="dl" title="Descargar una copia">${ic('download')}</button>`}</div>`
       : '';
     if (keepContent && $('.pv-body', el)) {
       $('.pv-headwrap', el).innerHTML = head; $('.pv-meta', el).innerHTML = metaRows(n); $('.pv-tags', el).innerHTML = tagPicker(n);
@@ -246,7 +250,7 @@ const QuickLook = {
     const isText = ['code', 'text'].includes(n.cat) || n.ext === 'svg';
     $('.ql-acts', this.el).innerHTML = n.kind === 'file' ? (this.editing
       ? `<button class="pill" data-q="view">${ic('eye')}Ver</button><button class="pill acc" data-q="save">${ic('check')}Guardar <kbd>Ctrl+S</kbd></button>`
-      : `${isText ? `<button class="pill" data-q="edit">${ic('rename')}Editar <kbd>E</kbd></button>` : ''}<button class="pill" data-q="open">${ic('open')}Abrir en el navegador</button><button class="pill" data-q="dl">${ic('download')}</button>`) : '';
+      : `${isText && !n.mount.readonly ? `<button class="pill" data-q="edit">${ic('rename')}Editar <kbd>E</kbd></button>` : ''}<button class="pill" data-q="open">${ic('open')}${NATIVE ? 'Abrir con su programa' : 'Abrir en el navegador'}</button>${NATIVE ? '' : `<button class="pill" data-q="dl">${ic('download')}</button>`}`) : '';
     const body = $('.ql-body', this.el);
     body.innerHTML = '<div class="pv-loading"><div class="spin"></div></div>';
     if (n.kind === 'dir') {
@@ -268,12 +272,20 @@ const QuickLook = {
 };
 
 async function openFile(node, pane) {
+  if (node.mount.kind === 'native') {
+    if (node.ext === 'zip') return openZip(node, pane);
+    if (S.config.nativeOpen !== 'quicklook') return sysOpen(node);
+    return QuickLook.open(pane, node);
+  }
+  if (NATIVE) return QuickLook.open(pane, node);
   const mode = S.config.openFile;
   if (mode === 'browser') return openInBrowser(node);
   if (mode === 'download') return downloadNode(node);
   QuickLook.open(pane, node);
 }
 async function openInBrowser(node) {
+  if (node.mount.kind === 'native') return sysOpen(node);
+  if (NATIVE) return QuickLook.open(S.panes[S.active], node);
   const w = window.open('', '_blank');
   const f = await node.mount.backend.file(node);
   const u = URL.createObjectURL(f.type ? f : new Blob([f], { type: mimeOf(node.name) || 'text/plain' }));
