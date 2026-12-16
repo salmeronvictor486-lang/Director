@@ -40,6 +40,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
+          # el .exe no debe necesitar el Visual C++ Redistributable
+          $txt = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("target/release/Mundo.exe"))
+          if ($txt -match '(?i)vcruntime\d+\.dll|msvcp\d+\.dll') { throw "Mundo.exe depende de $($Matches[0])" }
           Copy-Item target/release/Mundo.exe dist/Mundo.exe
           Compress-Archive -Path dist/Mundo.exe -DestinationPath dist/Mundo-portable.zip
           Get-Item dist/* | Format-Table Name, Length
